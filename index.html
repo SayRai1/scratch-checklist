@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Scratch Mini Project — Checklist</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { font-family: 'Noto Sans Thai', 'Inter', system-ui, sans-serif; background: #f0f4ff; overflow-x: hidden; }
+  input, textarea, button { font-family: inherit; }
+  textarea { line-height: 1.5; }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-thumb { background: #ccc; border-radius: 2px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+
+const TOPICS = {
+  movement: {
+    id: "movement",
+    emoji: "🏃",
+    title: "Movement Logic",
+    color: "#4F8CFF",
+    colorLight: "#E8F0FF",
+    desc: "ตัวละครเดินซ้าย เดินขวา กระโดด ด้วยแรงโน้มถ่วง",
+    situation: "ตัวละครเริ่มต้นยืนอยู่บนพื้น (on_ground = 1) ผู้เล่นสั่งการได้ 3 แบบ: เดินซ้าย, เดินขวา, กระโดด",
+    rules: [
+      "กระโดดได้เฉพาะตอนที่ on_ground = 1 เท่านั้น กดกระโดดตอนลอยอยู่กลางอากาศให้ไม่มีผล",
+      "on_ground = 1 ต่อเมื่อ y = 0 เท่านั้น โดย Sprite ไม่สามารถเคลื่อนที่ลงต่ำกว่า y = 0",
+      "เมื่อกระโดด ตัวละครจะลอยขึ้นแล้วค่อยๆ ตกลงมาด้วยแรงโน้มถ่วง จนกว่าจะตกกระทบพื้นอีกครั้ง",
+      "การเคลื่อนที่ของตัวละครสั่งการด้วยลูกศร (Arrow)"
+    ],
+    checklist: [
+      "Sprite ไม่เคลื่อนที่ต่ำกว่า y = 0",
+      "มีจุดรับ อินพุต จากผู้เล่นครบทุกช่องทาง",
+      "มีเงื่อนไข (if/condition) ครบทุกกรณีตามโจทย์",
+      "ทดสอบ Flowchart ด้วยชุดข้อมูลตัวอย่างแล้ว และเติมผลลัพธ์ครบทุกช่อง",
+      "ตั้งชื่อไฟล์ถูกต้องตามรูปแบบ [ชื่อกลุ่ม]_หัวข้อที่ทำ"
+    ],
+    testTable: [
+      { id: 1, command: "เดินขวา", before: "1 (อยู่บนพื้น)", result: "" },
+      { id: 2, command: "กระโดด และ เดินขวา", before: "1", result: "" },
+      { id: 3, command: "เดินขวา", before: "0 (กำลังลอยอยู่กลางอากาศ)", result: "" }
+    ],
+    testHeaders: ["ครั้งที่", "คำสั่งที่ผู้เล่นกด", "on_ground ก่อนกด", "ผลลัพธ์ที่เกิดขึ้น"]
+  },
+  bat: {
+    id: "bat",
+    emoji: "🦇",
+    title: "Bat Flying Stamina",
+    color: "#8B5CF6",
+    colorLight: "#F0EAFF",
+    desc: "ค้างคาวบินด้วยพลังงาน stamina ฟื้นตัวเมื่อเกาะพัก",
+    situation: "ค้างคาวเริ่มต้นเกาะอยู่นิ่ง (is_flying = false) และมีพลังงานเต็ม (stamina = 100) ผู้เล่นกดปุ่มค้างเพื่อให้ค้างคาวบิน",
+    rules: [
+      "กดปุ่มค้างไว้ และ stamina > 0 → ค้างคาวบินขึ้น (is_flying = true, y เพิ่มขึ้น) พร้อมพลังงานลดลงทุกเฟรม",
+      "ถ้าพลังงานหมด (stamina ≤ 0) → ค้างคาวหยุดบินเองและร่วงลงมา แม้ปุ่มค้างอยู่",
+      "ตอนไม่ได้กดปุ่ม (หรือพลังงานหมด) → ค้างคาวร่วงลงด้วยแรงโน้มถ่วง จนถึงพื้น (y = 0)",
+      "พลังงานเริ่มฟื้นตัวขึ้นเรื่อยๆ ระหว่างเกาะพัก (อยู่บนพื้น)"
+    ],
+    checklist: [
+      "Sprite ไม่เคลื่อนที่ต่ำกว่า y = 0",
+      "มีจุดรับ อินพุต จากผู้เล่นครบทุกช่องทาง",
+      "มีเงื่อนไข (if/condition) ครบทุกกรณีตามโจทย์",
+      "ทดสอบ Flowchart ด้วยชุดข้อมูลตัวอย่างแล้ว และเติมผลลัพธ์ครบทุกช่อง",
+      "ตั้งชื่อไฟล์ถูกต้องตามรูปแบบ [ชื่อกลุ่ม]_หัวข้อที่ทำ"
+    ],
+    testTable: [
+      { id: 1, command: "กดปุ่มค้าง", before: "หยุดนิ่ง, stamina = 100", result: "" },
+      { id: 2, command: "กดปุ่มค้างต่อ แต่ stamina หมด (≤0)", before: "is_flying = true, stamina ใกล้หมด", result: "" },
+      { id: 3, command: "ปล่อยปุ่ม", before: "is_flying = true, กำลังบินอยู่กลางอากาศ", result: "" },
+      { id: 4, command: "ไม่กดปุ่ม (ตกถึงพื้น)", before: "กำลังร่วง, y > 0", result: "" }
+    ],
+    testHeaders: ["ครั้งที่", "คำสั่งที่ผู้เล่นกด", "สถานะก่อนกด", "ผลลัพธ์ที่เกิดขึ้น"]
+  },
+  ball: {
+    id: "ball",
+    emoji: "⚡",
+    title: "Ball Hunter",
+    color: "#F59E0B",
+    colorLight: "#FFF8E8",
+    desc: "ไล่จับลูกบอลพลังงานที่วาร์ปหนีไปตำแหน่งสุ่ม",
+    situation: "ลูกบอลพลังงานเรืองแสงลอยอยู่กลางทุ่ง ผู้เล่นต้องบังคับตัวละครนักล่าไล่ตามจับ ลูกบอลจะวาร์ปหนีไปยังตำแหน่งสุ่มทันที",
+    rules: [
+      "ใช้ปุ่ม W / A / S / D บังคับตัวละครให้เคลื่อนที่ ขึ้น/ซ้าย/ลง/ขวา",
+      "ขณะเคลื่อนที่ ตัวละครต้องสลับท่าทาง (costume) ให้ดูเหมือนเดิน/วิ่งจริง",
+      "ตัวละครต้องหันหน้าไปตามทิศทางที่กำลังเคลื่อนที่ (point in direction)",
+      "เมื่อตัวละครสัมผัสลูกบอล → ลูกบอลย้ายไปตำแหน่งสุ่มใหม่ทันที"
+    ],
+    checklist: [
+      "ตัวละครเคลื่อนที่ถูกทิศตามปุ่ม W/A/S/D ครบทุกปุ่ม",
+      "ตัวละครมีการสลับ costume ขณะเคลื่อนที่ (เห็นภาพเดินชัดเจน)",
+      "เมื่อแตะลูกบอลแล้ว ลูกบอลย้ายตำแหน่งสุ่มจริง (ไม่ค้างที่เดิม)",
+      "ทดสอบตารางด้วยชุดข้อมูลตัวอย่างแล้ว และเติมผลลัพธ์ครบทุกช่อง",
+      "ตั้งชื่อไฟล์ถูกต้องตามรูปแบบ [ชื่อกลุ่ม]_หัวข้อที่ทำ"
+    ],
+    testTable: [
+      { id: 1, command: "กดปุ่ม W", before: "ตัวละครหยุดนิ่ง, costume1", result: "" },
+      { id: 2, command: "กดปุ่ม A", before: "ตัวละครหยุดนิ่ง", result: "" },
+      { id: 3, command: "เคลื่อนที่จนตัวละครสัมผัสลูกบอล", before: "ลูกบอลอยู่ตำแหน่งเดิม", result: "" },
+      { id: 4, command: "ไม่กดปุ่มใดเลย", before: "ตัวละครหยุดนิ่ง", result: "" }
+    ],
+    testHeaders: ["ครั้งที่", "คำสั่งที่ผู้เล่นกด", "สถานะก่อนกด", "ผลลัพธ์ที่เกิดขึ้น"]
+  },
+  goal: {
+    id: "goal",
+    emoji: "⚽",
+    title: "Goal Keeper",
+    color: "#10B981",
+    colorLight: "#E8FFF5",
+    desc: "ผู้รักษาประตูสกัดลูกบอลที่พุ่งเข้ามาต่อเนื่อง",
+    situation: "ผู้เล่นสวมบทบาทเป็นผู้รักษาประตู ลูกฟุตบอลจะพุ่งเข้ามาจากฝั่งซ้ายอย่างต่อเนื่อง ต้องสกัดลูกบอลก่อนที่มันจะเข้าประตู",
+    rules: [
+      "ผู้รักษาประตูเคลื่อนที่ได้ 4 ทิศทางด้วยปุ่ม W/A/S/D",
+      "ลูกบอลเคลื่อนที่เข้าหาประตูด้วยตัวเองอย่างต่อเนื่อง",
+      "กันบอลได้ (Save!): สัมผัสลูกบอล → score +1, ลูกบอลสุ่มตำแหน่งใหม่ฝั่งซ้าย",
+      "กันไม่ได้ (Goal!): ลูกบอลผ่าน x > 210 → score -1, ลูกบอลสุ่มตำแหน่งใหม่ฝั่งซ้าย"
+    ],
+    checklist: [
+      "ผู้รักษาประตูเคลื่อนที่ถูกทิศตามปุ่ม W/A/S/D ครบทุกปุ่ม",
+      "ลูกบอลเคลื่อนที่เข้าหาประตูได้ด้วยตัวเองต่อเนื่อง",
+      "เงื่อนไข Save และ Goal ทำงานถูกต้อง ไม่นับผลซ้อนกันผิด",
+      "ทดสอบตารางด้วยชุดข้อมูลตัวอย่างแล้ว และเติมผลลัพธ์ครบทุกช่อง",
+      "ตั้งชื่อไฟล์ถูกต้องตามรูปแบบ [ชื่อกลุ่ม]_หัวข้อที่ทำ"
+    ],
+    testTable: [
+      { id: 1, command: "ผู้เล่นกดปุ่ม W/A/S/D", before: "", result: "" },
+      { id: 2, command: "ลูกบอลสัมผัสผู้รักษาประตู", before: "", result: "" },
+      { id: 3, command: "ลูกบอลผ่าน x > 210 โดยไม่โดนผู้รักษาประตู", before: "", result: "" },
+      { id: 4, command: "ลูกบอลชนผู้รักษาประตูพอดีตอนใกล้ x = 210", before: "", result: "" }
+    ],
+    testHeaders: ["ครั้งที่", "คำสั่งที่ผู้เล่นกด", "ผลลัพธ์ที่เกิดขึ้น"]
+  }
+};
+
+const SCHEDULE = [
+  { time: "10:45 – 11:10", dur: "25 นาที", activity: "สอนพื้นฐาน Scratch", icon: "📖" },
+  { time: "11:10 – 11:15", dur: "5 นาที", activity: "แจกโจทย์ + จับฉลากหัวข้อ", icon: "🎲" },
+  { time: "11:15 – 11:25", dur: "10 นาที", activity: "ทำ Flowchart", icon: "📝" },
+  { time: "11:25 – 11:35", dur: "10 นาที", activity: "ทำงาน Scratch", icon: "💻" },
+  { time: "11:35 – 11:40", dur: "5 นาที", activity: "พักเบรกกลางคาบ", icon: "☕" },
+  { time: "11:40 – 11:55", dur: "15 นาที", activity: "ลงมือทำต่อ", icon: "🔨" },
+  { time: "11:55 – 12:05", dur: "10 นาที", activity: "ทำงาน Scratch", icon: "💻" },
+  { time: "12:05 – 12:15", dur: "10 นาที", activity: "เตรียมเซฟ และส่งงาน", icon: "💾" },
+  { time: "12:15 – 12:20", dur: "5 นาที", activity: "สรุปกิจกรรม", icon: "🎤" },
+  { time: "12:20 – 12:30", dur: "10 นาที", activity: "พัก", icon: "😴" }
+];
+
+const STEPS = [
+  { num: 1, text: "ทำโจทย์ในหัวข้อ Movement Logic ก่อน (หากทำเสร็จแล้วทำข้อ bonus ได้)" },
+  { num: 2, text: "วาด Flowchart แสดงลำดับการทำงานของเกม" },
+  { num: 3, text: "ทดสอบ Flowchart ด้วยชุดข้อมูลตัวอย่าง แล้วเติมผลลัพธ์ลงในตาราง" },
+  { num: 4, text: "เซฟงาน ตั้งชื่อไฟล์เป็น [ชื่อกลุ่ม]_หัวข้อที่ทำ แล้วส่งในโฟลเดอร์ส่วนกลาง" }
+];
+
+function ProgressRing({ pct, color, size = 56 }) {
+  const r = (size - 8) / 2;
+  const circ = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#e5e7eb" strokeWidth={6} />
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={6}
+        strokeDasharray={circ} strokeDashoffset={circ * (1 - pct)}
+        strokeLinecap="round" style={{ transition: "stroke-dashoffset 0.5s ease" }} />
+    </svg>
+  );
+}
+
+function Confetti({ show }) {
+  if (!show) return null;
+  const particles = Array.from({ length: 30 }, (_, i) => ({
+    id: i, x: Math.random() * 100, delay: Math.random() * 0.6,
+    dur: 1.5 + Math.random() * 1,
+    color: ["#4F8CFF","#8B5CF6","#F59E0B","#10B981","#EF4444","#EC4899"][i % 6],
+    size: 6 + Math.random() * 6, rotation: Math.random() * 360
+  }));
+  return (
+    <div style={{ position:"fixed",top:0,left:0,right:0,bottom:0,pointerEvents:"none",zIndex:9999,overflow:"hidden" }}>
+      {particles.map(p => (
+        <div key={p.id} style={{
+          position:"absolute", left:`${p.x}%`, top:"-20px", width:p.size, height:p.size,
+          background:p.color, borderRadius: p.size > 9 ? "50%" : "2px",
+          transform:`rotate(${p.rotation}deg)`,
+          animation:`confettiFall ${p.dur}s ease-in ${p.delay}s forwards`
+        }} />
+      ))}
+      <style>{`@keyframes confettiFall { 0%{transform:translateY(0) rotate(0deg);opacity:1} 100%{transform:translateY(100vh) rotate(720deg);opacity:0} }`}</style>
+    </div>
+  );
+}
+
+function App() {
+  const [view, setView] = useState("home");
+  const [selectedTopic, setSelectedTopic] = useState(null);
+  const [groupName, setGroupName] = useState("");
+  const [checked, setChecked] = useState({});
+  const [testResults, setTestResults] = useState({});
+  const [showConfetti, setShowConfetti] = useState(false);
+  const [tab, setTab] = useState("checklist");
+
+  const topic = selectedTopic ? TOPICS[selectedTopic] : null;
+
+  const toggleCheck = (topicId, idx) => {
+    const key = `${topicId}-${idx}`;
+    const next = { ...checked, [key]: !checked[key] };
+    setChecked(next);
+    if (topic) {
+      const allDone = topic.checklist.every((_, i) => next[`${topicId}-${i}`]);
+      if (allDone) { setShowConfetti(true); setTimeout(() => setShowConfetti(false), 3000); }
+    }
+  };
+
+  const updateTestResult = (topicId, rowId, val) => {
+    setTestResults(prev => ({ ...prev, [`${topicId}-${rowId}`]: val }));
+  };
+
+  const getProgress = (topicId) => {
+    const t = TOPICS[topicId];
+    const done = t.checklist.filter((_, i) => checked[`${topicId}-${i}`]).length;
+    return done / t.checklist.length;
+  };
+
+  const getTestProgress = (topicId) => {
+    const t = TOPICS[topicId];
+    const filled = t.testTable.filter(r => (testResults[`${topicId}-${r.id}`] || "").trim()).length;
+    return filled / t.testTable.length;
+  };
+
+  // ========== HOME ==========
+  if (view === "home") {
+    return (
+      <div style={{ minHeight:"100vh", background:"linear-gradient(145deg,#f0f4ff 0%,#fdf6ff 50%,#fff9f0 100%)", padding:"0 0 40px" }}>
+        <div style={{ background:"linear-gradient(135deg,#4F46E5,#7C3AED,#EC4899)", padding:"32px 20px 28px", borderRadius:"0 0 28px 28px", color:"#fff", textAlign:"center", boxShadow:"0 8px 32px rgba(99,102,241,0.25)" }}>
+          <div style={{ fontSize:36, marginBottom:4 }}>🎮</div>
+          <h1 style={{ margin:"0 0 6px", fontSize:22, fontWeight:800, letterSpacing:"-0.02em" }}>Scratch Mini Project</h1>
+          <p style={{ margin:0, fontSize:14, opacity:0.85 }}>เช็คลิสต์ & ทดสอบผลลัพธ์</p>
+        </div>
+
+        <div style={{ padding:"20px 16px" }}>
+          {/* Group name */}
+          <div style={{ background:"#fff", borderRadius:16, padding:"16px 18px", marginBottom:20, boxShadow:"0 2px 12px rgba(0,0,0,0.06)" }}>
+            <label style={{ display:"block", fontSize:13, fontWeight:600, color:"#6B7280", marginBottom:6 }}>👥 ชื่อกลุ่มของน้อง</label>
+            <input value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="พิมพ์ชื่อกลุ่มตรงนี้..."
+              style={{ width:"100%", padding:"10px 14px", border:"2px solid #E5E7EB", borderRadius:10, fontSize:15, outline:"none", transition:"border-color 0.2s", boxSizing:"border-box", background:"#FAFAFA" }}
+              onFocus={e => e.target.style.borderColor="#7C3AED"} onBlur={e => e.target.style.borderColor="#E5E7EB"} />
+            {groupName && <p style={{ margin:"8px 0 0", fontSize:13, color:"#7C3AED" }}>📁 ชื่อไฟล์: <strong>{groupName}_หัวข้อที่ทำ</strong></p>}
+          </div>
+
+          {/* Topic cards */}
+          <h2 style={{ fontSize:16, fontWeight:700, color:"#374151", margin:"0 0 12px 4px" }}>เลือกหัวข้อของกลุ่ม</h2>
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+            {Object.values(TOPICS).map(t => {
+              const prog = getProgress(t.id);
+              return (
+                <button key={t.id} onClick={() => { setSelectedTopic(t.id); setView("topic"); setTab("checklist"); }}
+                  style={{ background:"#fff", border:`2px solid ${prog===1?t.color:"#E5E7EB"}`, borderRadius:16, padding:"18px 14px 14px", cursor:"pointer", textAlign:"center", transition:"all 0.2s", boxShadow: prog===1?`0 4px 16px ${t.color}30`:"0 2px 8px rgba(0,0,0,0.04)", position:"relative" }}>
+                  {prog===1 && <div style={{ position:"absolute",top:8,right:8,background:t.color,color:"#fff",borderRadius:"50%",width:22,height:22,fontSize:13,display:"flex",alignItems:"center",justifyContent:"center" }}>✓</div>}
+                  <div style={{ fontSize:32, marginBottom:6 }}>{t.emoji}</div>
+                  <div style={{ fontSize:14, fontWeight:700, color:"#1F2937", marginBottom:4 }}>{t.title}</div>
+                  <div style={{ fontSize:11, color:"#9CA3AF", lineHeight:1.4 }}>{t.desc}</div>
+                  {prog > 0 && prog < 1 && (
+                    <div style={{ marginTop:8, height:4, background:"#F3F4F6", borderRadius:2, overflow:"hidden" }}>
+                      <div style={{ width:`${prog*100}%`, height:"100%", background:t.color, borderRadius:2, transition:"width 0.3s" }} />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Schedule */}
+          <div style={{ marginTop:24 }}>
+            <button onClick={() => setView("schedule")} style={{ width:"100%", background:"#fff", border:"none", borderRadius:16, padding:"16px 18px", cursor:"pointer", display:"flex", alignItems:"center", gap:12, boxShadow:"0 2px 12px rgba(0,0,0,0.06)" }}>
+              <span style={{ fontSize:28 }}>🕐</span>
+              <div style={{ textAlign:"left" }}>
+                <div style={{ fontSize:15, fontWeight:700, color:"#1F2937" }}>ตารางเวลา</div>
+                <div style={{ fontSize:12, color:"#9CA3AF" }}>105 นาที • 10:45 – 12:30</div>
+              </div>
+              <span style={{ marginLeft:"auto", fontSize:18, color:"#9CA3AF" }}>→</span>
+            </button>
+          </div>
+
+          {/* Steps */}
+          <div style={{ marginTop:16, background:"#fff", borderRadius:16, padding:18, boxShadow:"0 2px 12px rgba(0,0,0,0.06)" }}>
+            <h3 style={{ margin:"0 0 12px", fontSize:15, fontWeight:700, color:"#1F2937" }}>📋 ขั้นตอนการทำงาน</h3>
+            {STEPS.map((s,i) => (
+              <div key={i} style={{ display:"flex", gap:10, alignItems:"flex-start", marginBottom: i<STEPS.length-1?10:0 }}>
+                <div style={{ minWidth:26,height:26,borderRadius:"50%",background:"linear-gradient(135deg,#7C3AED,#EC4899)",color:"#fff",fontSize:13,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center" }}>{s.num}</div>
+                <p style={{ margin:0, fontSize:13, color:"#4B5563", lineHeight:1.5, paddingTop:3 }}>{s.text}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Scoring */}
+          <div style={{ marginTop:16, background:"#fff", borderRadius:16, padding:18, boxShadow:"0 2px 12px rgba(0,0,0,0.06)" }}>
+            <h3 style={{ margin:"0 0 14px", fontSize:15, fontWeight:700, color:"#1F2937" }}>🏆 เกณฑ์ให้คะแนน</h3>
+            <div style={{ fontSize:13, fontWeight:600, color:"#6B7280", marginBottom:8 }}>โปรแกรม & Flowchart</div>
+            {[
+              { label:"Flowchart ถูกต้องครบ", score:"50", bar:50 },
+              { label:"ตรรกะสมเหตุสมผล", score:"30", bar:30 },
+              { label:"ส่งงานตรงเวลา + ชื่อไฟล์ถูก", score:"10", bar:10 },
+              { label:"ความร่วมมือในกลุ่ม", score:"10", bar:10 }
+            ].map((item,i) => (
+              <div key={i} style={{ marginBottom:8 }}>
+                <div style={{ display:"flex", justifyContent:"space-between", fontSize:12, color:"#4B5563", marginBottom:3 }}>
+                  <span>{item.label}</span><span style={{ fontWeight:700 }}>{item.score} คะแนน</span>
+                </div>
+                <div style={{ height:6, background:"#F3F4F6", borderRadius:3, overflow:"hidden" }}>
+                  <div style={{ width:`${item.bar}%`, height:"100%", background:"linear-gradient(90deg,#7C3AED,#EC4899)", borderRadius:3 }} />
+                </div>
+              </div>
+            ))}
+            <div style={{ fontSize:13, fontWeight:600, color:"#6B7280", margin:"14px 0 8px" }}>การนำเสนอ</div>
+            {[
+              { label:"อธิบาย Flowchart ได้ชัดเจน", score:"50" },
+              { label:"ทุกคนในกลุ่มตอบคำถาม TA ได้", score:"50" }
+            ].map((item,i) => (
+              <div key={i} style={{ display:"flex", justifyContent:"space-between", fontSize:12, color:"#4B5563", marginBottom:4, padding:"6px 10px", background:"#F9FAFB", borderRadius:8 }}>
+                <span>{item.label}</span><span style={{ fontWeight:700 }}>{item.score} คะแนน</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ========== SCHEDULE ==========
+  if (view === "schedule") {
+    return (
+      <div style={{ minHeight:"100vh", background:"#F5F3FF", padding:"0 0 40px" }}>
+        <div style={{ background:"#fff", padding:"16px 16px 12px", display:"flex", alignItems:"center", gap:12, borderBottom:"1px solid #E5E7EB", position:"sticky", top:0, zIndex:10 }}>
+          <button onClick={() => setView("home")} style={{ background:"none",border:"none",fontSize:22,cursor:"pointer",padding:4 }}>←</button>
+          <h2 style={{ margin:0, fontSize:17, fontWeight:700 }}>🕐 ตารางเวลา</h2>
+        </div>
+        <div style={{ padding:16 }}>
+          {SCHEDULE.map((s,i) => (
+            <div key={i} style={{ display:"flex", gap:12, marginBottom:2, position:"relative" }}>
+              <div style={{ display:"flex", flexDirection:"column", alignItems:"center", minWidth:36 }}>
+                <div style={{ width:36,height:36,borderRadius:"50%",background:s.icon==="☕"||s.icon==="😴"?"#FEF3C7":"#EDE9FE",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0 }}>{s.icon}</div>
+                {i < SCHEDULE.length-1 && <div style={{ width:2, flex:1, background:"#E5E7EB", minHeight:20 }} />}
+              </div>
+              <div style={{ background:"#fff", borderRadius:12, padding:"12px 14px", flex:1, marginBottom:8, boxShadow:"0 1px 4px rgba(0,0,0,0.04)" }}>
+                <div style={{ fontSize:11, color:"#7C3AED", fontWeight:600, marginBottom:2 }}>{s.time}</div>
+                <div style={{ fontSize:14, fontWeight:600, color:"#1F2937" }}>{s.activity}</div>
+                <div style={{ fontSize:11, color:"#9CA3AF", marginTop:2 }}>{s.dur}</div>
+              </div>
+            </div>
+          ))}
+          <div style={{ background:"#FEF3C7", borderRadius:12, padding:"12px 14px", marginTop:8, fontSize:12, color:"#92400E", lineHeight:1.5 }}>
+            💡 <strong>หมายเหตุ:</strong> ถ้าเวลาในแต่ละส่วนไม่พอ ให้ใช้เวลาในส่วนพักช่วงสุดท้าย
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ========== TOPIC DETAIL ==========
+  if (view === "topic" && topic) {
+    const prog = getProgress(topic.id);
+    const testProg = getTestProgress(topic.id);
+    const allDone = prog === 1;
+
+    return (
+      <div style={{ minHeight:"100vh", background:topic.colorLight, paddingBottom:40 }}>
+        <Confetti show={showConfetti} />
+
+        <div style={{ background:"#fff", padding:"14px 16px 10px", display:"flex", alignItems:"center", gap:10, borderBottom:"1px solid #E5E7EB", position:"sticky", top:0, zIndex:10 }}>
+          <button onClick={() => setView("home")} style={{ background:"none",border:"none",fontSize:22,cursor:"pointer",padding:4 }}>←</button>
+          <span style={{ fontSize:24 }}>{topic.emoji}</span>
+          <h2 style={{ margin:0, fontSize:16, fontWeight:700, flex:1 }}>{topic.title}</h2>
+          <div style={{ position:"relative", width:44, height:44 }}>
+            <ProgressRing pct={prog} color={topic.color} size={44} />
+            <span style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",fontSize:11,fontWeight:700,color:topic.color }}>{Math.round(prog*100)}%</span>
+          </div>
+        </div>
+
+        {/* Situation */}
+        <div style={{ padding:"14px 16px 0" }}>
+          <div style={{ background:"#fff", borderRadius:14, padding:"14px 16px", borderLeft:`4px solid ${topic.color}`, boxShadow:"0 2px 8px rgba(0,0,0,0.05)", marginBottom:14 }}>
+            <div style={{ fontSize:12, fontWeight:700, color:topic.color, marginBottom:6, textTransform:"uppercase", letterSpacing:"0.04em" }}>สถานการณ์</div>
+            <p style={{ margin:0, fontSize:13, color:"#4B5563", lineHeight:1.6 }}>{topic.situation}</p>
+          </div>
+        </div>
+
+        {/* Rules */}
+        <div style={{ padding:"0 16px" }}>
+          <div style={{ background:"#fff", borderRadius:14, padding:"14px 16px", boxShadow:"0 2px 8px rgba(0,0,0,0.05)", marginBottom:14 }}>
+            <div style={{ fontSize:12, fontWeight:700, color:"#6B7280", marginBottom:8 }}>กฎ / เงื่อนไข</div>
+            {topic.rules.map((r,i) => (
+              <div key={i} style={{ display:"flex", gap:8, marginBottom:i<topic.rules.length-1?8:0, fontSize:13, color:"#374151", lineHeight:1.5 }}>
+                <span style={{ color:topic.color, fontWeight:700, flexShrink:0 }}>•</span>
+                <span>{r}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div style={{ display:"flex", gap:0, padding:"0 16px", marginBottom:14 }}>
+          {[
+            { key:"checklist", label:"✅ เช็คลิสต์", badge: allDone ? "✓" : null },
+            { key:"test", label:"🧪 ทดสอบ", badge: testProg === 1 ? "✓" : null }
+          ].map(t => (
+            <button key={t.key} onClick={() => setTab(t.key)} style={{
+              flex:1, padding:"10px 8px", background: tab===t.key ? topic.color : "#fff",
+              color: tab===t.key ? "#fff" : "#6B7280", border:"none",
+              borderRadius: t.key==="checklist" ? "10px 0 0 10px" : "0 10px 10px 0",
+              fontSize:13, fontWeight:600, cursor:"pointer", transition:"all 0.2s",
+              boxShadow:"0 2px 8px rgba(0,0,0,0.05)", position:"relative"
+            }}>
+              {t.label}
+              {t.badge && <span style={{ marginLeft:4, background: tab===t.key?"rgba(255,255,255,0.3)":"#10B981", color:"#fff", borderRadius:"50%", width:16, height:16, fontSize:10, display:"inline-flex", alignItems:"center", justifyContent:"center" }}>{t.badge}</span>}
+            </button>
+          ))}
+        </div>
+
+        {/* Tab content */}
+        <div style={{ padding:"0 16px" }}>
+          {tab === "checklist" && (
+            <div style={{ background:"#fff", borderRadius:14, padding:16, boxShadow:"0 2px 8px rgba(0,0,0,0.05)" }}>
+              <div style={{ fontSize:13, fontWeight:700, color:"#374151", marginBottom:14 }}>
+                Self-Check ก่อนส่งงาน
+                <span style={{ marginLeft:8, fontSize:11, fontWeight:500, color:"#9CA3AF" }}>
+                  {topic.checklist.filter((_,i) => checked[`${topic.id}-${i}`]).length}/{topic.checklist.length}
+                </span>
+              </div>
+              {topic.checklist.map((item,i) => {
+                const isChecked = checked[`${topic.id}-${i}`];
+                return (
+                  <button key={i} onClick={() => toggleCheck(topic.id, i)} style={{
+                    display:"flex", gap:10, alignItems:"flex-start", width:"100%",
+                    background: isChecked ? `${topic.color}10` : "#FAFAFA",
+                    border:`1.5px solid ${isChecked?topic.color:"#E5E7EB"}`, borderRadius:10,
+                    padding:"12px 14px", marginBottom: i<topic.checklist.length-1?8:0,
+                    cursor:"pointer", textAlign:"left", transition:"all 0.2s"
+                  }}>
+                    <div style={{
+                      width:22, height:22, borderRadius:6,
+                      border:`2px solid ${isChecked?topic.color:"#D1D5DB"}`,
+                      background: isChecked?topic.color:"#fff",
+                      display:"flex", alignItems:"center", justifyContent:"center",
+                      flexShrink:0, transition:"all 0.2s", marginTop:1
+                    }}>
+                      {isChecked && <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 6L5 8.5L9.5 3.5" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                    </div>
+                    <span style={{ fontSize:13, color: isChecked?"#374151":"#6B7280", lineHeight:1.5, textDecoration: isChecked?"line-through":"none", opacity: isChecked?0.7:1 }}>{item}</span>
+                  </button>
+                );
+              })}
+              {allDone && (
+                <div style={{ marginTop:14, padding:"12px 16px", background:"linear-gradient(135deg,#10B981,#059669)", borderRadius:10, color:"#fff", textAlign:"center", fontSize:14, fontWeight:700 }}>
+                  🎉 เช็คลิสต์ครบแล้ว! พร้อมส่งงาน
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === "test" && (
+            <div style={{ background:"#fff", borderRadius:14, padding:16, boxShadow:"0 2px 8px rgba(0,0,0,0.05)" }}>
+              <div style={{ fontSize:13, fontWeight:700, color:"#374151", marginBottom:4 }}>ทดสอบการทำงาน</div>
+              <p style={{ margin:"0 0 14px", fontSize:12, color:"#9CA3AF", lineHeight:1.4 }}>ลองรันตาม test case แล้วเติมผลลัพธ์ที่เกิดขึ้นจริง</p>
+
+              {topic.testTable.map((row,i) => (
+                <div key={i} style={{
+                  border:"1.5px solid #E5E7EB", borderRadius:12, padding:"12px 14px",
+                  marginBottom: i<topic.testTable.length-1?10:0,
+                  background: (testResults[`${topic.id}-${row.id}`]||"").trim() ? `${topic.color}08` : "#FAFAFA"
+                }}>
+                  <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:8 }}>
+                    <span style={{ background:topic.color, color:"#fff", borderRadius:"50%", width:22, height:22, fontSize:12, fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center" }}>{row.id}</span>
+                    <span style={{ fontSize:13, fontWeight:600, color:"#374151" }}>{row.command}</span>
+                  </div>
+                  {row.before && (
+                    <div style={{ fontSize:11, color:"#6B7280", marginBottom:8, padding:"4px 8px", background:"#F3F4F6", borderRadius:6, display:"inline-block" }}>
+                      ⚡ สถานะก่อน: {row.before}
+                    </div>
+                  )}
+                  <textarea value={testResults[`${topic.id}-${row.id}`]||""} onChange={e => updateTestResult(topic.id, row.id, e.target.value)}
+                    placeholder="เขียนผลลัพธ์ที่เกิดขึ้น..." rows={2}
+                    style={{ width:"100%", padding:"8px 10px", border:"1.5px solid #E5E7EB", borderRadius:8, fontSize:13, resize:"vertical", outline:"none", fontFamily:"inherit", boxSizing:"border-box", background:"#fff", transition:"border-color 0.2s" }}
+                    onFocus={e => e.target.style.borderColor=topic.color} onBlur={e => e.target.style.borderColor="#E5E7EB"} />
+                </div>
+              ))}
+
+              <div style={{ marginTop:14, padding:"10px 14px", background: testProg===1?"#ECFDF5":"#F9FAFB", borderRadius:10, display:"flex", alignItems:"center", gap:8 }}>
+                <span style={{ fontSize:16 }}>{testProg===1?"✅":"📝"}</span>
+                <span style={{ fontSize:12, color: testProg===1?"#059669":"#6B7280", fontWeight:600 }}>
+                  เติมผลลัพธ์แล้ว {topic.testTable.filter(r => (testResults[`${topic.id}-${r.id}`]||"").trim()).length}/{topic.testTable.length} ข้อ
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {groupName && (
+          <div style={{ margin:"14px 16px 0", padding:"10px 14px", background:"#FEF3C7", borderRadius:10, fontSize:12, color:"#92400E" }}>
+            💾 ชื่อไฟล์: <strong>{groupName}_{topic.title}</strong>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return null;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
